@@ -1043,7 +1043,29 @@ function openModal(html, wide) {
   var first = $('modal-root').querySelector('input,textarea,select');
   if (first) first.focus();
 }
-function closeModal() { $('modal-root').innerHTML = ''; }
+var confirmResolve = null;
+function closeModal() {
+  $('modal-root').innerHTML = '';
+  if (confirmResolve) { var r = confirmResolve; confirmResolve = null; r(false); }
+}
+function confirmDialog(message, okLabel) {
+  return new Promise(function(resolve) {
+    confirmResolve = resolve;
+    openModal(
+      '<h3>Please confirm</h3>' +
+      '<div class="desc" style="color:var(--muted);line-height:1.6;white-space:pre-line">' + esc(message) + '</div>' +
+      '<div class="modal-foot"><button class="btn" id="cf-cancel">Cancel</button>' +
+      '<button class="btn btn-danger" id="cf-ok">' + esc(okLabel || 'OK') + '</button></div>'
+    );
+    $('cf-cancel').onclick = function() { closeModal(); };
+    $('cf-ok').onclick = function() {
+      var r = confirmResolve; confirmResolve = null;
+      $('modal-root').innerHTML = '';
+      if (r) r(true);
+    };
+    $('cf-ok').focus();
+  });
+}
 document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape') { closeModal(); closeMenu(); }
 });
@@ -1147,7 +1169,7 @@ function renderSidebar() {
   if (!state.authenticated) return;
   var addRow = document.createElement('div');
   addRow.className = 'cat-add';
-  addRow.innerHTML = '<input id="new-cat-input" placeholder="New category" maxlength="50">' +
+  addRow.innerHTML = '<input id="new-cat-input" placeholder="New category" maxlength="50" autocomplete="off">' +
     '<button id="new-cat-btn" title="Add category">' + ICONS.plus + '</button>';
   sb.appendChild(addRow);
   function createCategory() {
@@ -1294,11 +1316,11 @@ function categoryModal(cat) {
   openModal(
     '<h3>' + (cat ? 'Edit category' : 'Add category') + '</h3>' +
     '<div class="field"><label>Category name <span class="req">*</span></label>' +
-    '<input id="f-cat-name" value="' + esc(cat ? cat.name : '') + '" maxlength="50"></div>' +
+    '<input id="f-cat-label" autocomplete="off" value="' + esc(cat ? cat.name : '') + '" maxlength="50"></div>' +
     '<div class="modal-foot"><button class="btn" id="m-cancel">Cancel</button>' +
     '<button class="btn btn-primary" id="m-ok">OK</button></div>'
   );
-  var input = $('f-cat-name');
+  var input = $('f-cat-label');
   function sync() { $('m-ok').disabled = !input.value.trim(); }
   input.addEventListener('input', sync); sync();
   $('m-cancel').onclick = closeModal;
@@ -1327,11 +1349,13 @@ function deleteCategory(cat) {
   var msg = n
     ? 'Category "' + cat.name + '" contains ' + n + ' bookmark(s). Deleting it will delete them too. Continue?'
     : 'Delete category "' + cat.name + '"?';
-  if (!confirm(msg)) return;
-  api('/api/categories/' + cat.id, { method: 'DELETE' }).then(function() {
-    if (state.selectedCat === cat.id) state.selectedCat = null;
-    load();
-  }).catch(function(e){ toast(e.message); });
+  confirmDialog(msg, 'Delete').then(function(ok) {
+    if (!ok) return;
+    api('/api/categories/' + cat.id, { method: 'DELETE' }).then(function() {
+      if (state.selectedCat === cat.id) state.selectedCat = null;
+      load();
+    }).catch(function(e){ toast(e.message); });
+  });
 }
 function bookmarkModal(b, presetCatId) {
   var cats = pageCategories();
@@ -1342,9 +1366,9 @@ function bookmarkModal(b, presetCatId) {
   openModal(
     '<h3>' + (b ? 'Edit bookmark' : 'Add bookmark') + '</h3>' +
     '<div class="field"><label>URL <span class="req">*</span></label>' +
-    '<input id="f-url" placeholder="example.com" value="' + esc(b ? b.url : '') + '"></div>' +
+    '<input id="f-url" placeholder="example.com" autocomplete="off" value="' + esc(b ? b.url : '') + '"></div>' +
     '<div class="field"><label>Title <span class="req">*</span></label>' +
-    '<input id="f-title" placeholder="Title" value="' + esc(b ? b.title : '') + '" maxlength="200"></div>' +
+    '<input id="f-title" placeholder="Title" autocomplete="off" value="' + esc(b ? b.title : '') + '" maxlength="200"></div>' +
     '<div class="field"><label>Category</label><select id="f-cat">' + options + '</select></div>' +
     '<div class="field"><label>Tags</label><div class="tag-editor" id="f-tags"></div></div>' +
     '<div class="field"><label>Description</label>' +
@@ -1419,8 +1443,10 @@ function moveBookmark(b, catId) {
   }}).then(load).catch(function(e){ toast(e.message); });
 }
 function deleteBookmark(b) {
-  if (!confirm('Delete bookmark "' + b.title + '"?')) return;
-  api('/api/bookmarks/' + b.id, { method: 'DELETE' }).then(load).catch(function(e){ toast(e.message); });
+  confirmDialog('Delete bookmark "' + b.title + '"?', 'Delete').then(function(ok) {
+    if (!ok) return;
+    api('/api/bookmarks/' + b.id, { method: 'DELETE' }).then(load).catch(function(e){ toast(e.message); });
+  });
 }
 
 /* ---------- site search ---------- */
@@ -1431,7 +1457,7 @@ function searchModal() {
     '<option value="all">All</option><option value="title">Title</option>' +
     '<option value="url">URL</option><option value="description">Description</option>' +
     '<option value="tags">Tags</option></select>' +
-    '<input id="s-q" placeholder="Type to search"></div>' +
+    '<input id="s-q" placeholder="Type to search" autocomplete="off"></div>' +
     '<div id="s-results"></div>', true
   );
   function run() {
@@ -1488,7 +1514,7 @@ function renderSettings() {
     state.categories.forEach(function(c){ if (c.page_id === pg.id) catIds[c.id] = true; });
     var bmN = state.bookmarks.filter(function(b){ return catIds[b.category_id]; }).length;
     return '<div class="page-row" data-page-id="' + pg.id + '">' +
-      '<input class="page-name" value="' + esc(pg.name) + '" maxlength="50" title="Page name">' +
+      '<input class="page-name" autocomplete="off" value="' + esc(pg.name) + '" maxlength="50" title="Page name">' +
       '<span class="page-meta">' + catN + ' categories, ' + bmN + ' bookmarks</span>' +
       '<label class="vis-toggle"><span class="switch">' +
       '<input type="checkbox" class="page-vis"' + (pg.visibility === 'public' ? ' checked' : '') + '>' +
@@ -1503,7 +1529,7 @@ function renderSettings() {
     '<div class="desc">Each page is a tab in the top bar. Public pages are visible without signing in; ' +
     'private pages are only visible after signing in. Rename inline; the switch toggles visibility.</div>' +
     pageRows +
-    '<div class="page-add"><input id="new-page-name" placeholder="New page" maxlength="50">' +
+    '<div class="page-add"><input id="new-page-label" placeholder="New page" maxlength="50" autocomplete="off">' +
     '<select id="new-page-vis"><option value="public">Public</option><option value="private">Private</option></select>' +
     '<button class="btn btn-primary" id="new-page-btn">Add page</button></div></div>' +
     '<div class="settings-card"><h3>View mode</h3>' +
@@ -1519,8 +1545,8 @@ function renderSettings() {
     'Automatic backup runs on a daily schedule (03:00 Beijing) and uploads when due. ' +
     'The password is stored on the server and never shown again; leave it blank to keep the saved one.</div>' +
     '<div class="field"><label>WebDAV folder URL</label><input id="dav-url" placeholder="https://example.com/dav/marks/" autocomplete="off"></div>' +
-    '<div class="field"><label>Username</label><input id="dav-user" autocomplete="off"></div>' +
-    '<div class="field"><label>Password</label><input type="password" id="dav-pass" autocomplete="new-password" placeholder=""></div>' +
+    '<div class="field"><label>Username</label><input id="dav-user" autocomplete="off" data-lpignore="true"></div>' +
+    '<div class="field"><label>Password</label><input type="password" id="dav-pass" autocomplete="off" data-lpignore="true" placeholder=""></div>' +
     '<div class="field"><label>Automatic backup</label><select id="dav-auto">' +
     '<option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></div>' +
     '<div class="desc" id="dav-status">Loading…</div>' +
@@ -1577,23 +1603,25 @@ function renderSettings() {
       state.categories.forEach(function(c){ if (c.page_id === pageId) catIds[c.id] = true; });
       var catN = Object.keys(catIds).length;
       var bmN = state.bookmarks.filter(function(b){ return catIds[b.category_id]; }).length;
-      if (!confirm('Delete page "' + pg.name + '"? Its ' + catN + ' categories and ' + bmN +
-        ' bookmarks will be deleted too.')) return;
-      api('/api/pages/' + pageId, { method: 'DELETE' }).then(function() {
-        if (state.selectedPage === pageId) state.selectedPage = null;
-        toast('Page deleted');
-        load();
-      }).catch(function(e){ toast(e.message); });
+      confirmDialog('Delete page "' + pg.name + '"? Its ' + catN + ' categories and ' + bmN +
+        ' bookmarks will be deleted too.', 'Delete').then(function(ok) {
+        if (!ok) return;
+        api('/api/pages/' + pageId, { method: 'DELETE' }).then(function() {
+          if (state.selectedPage === pageId) state.selectedPage = null;
+          toast('Page deleted');
+          load();
+        }).catch(function(e){ toast(e.message); });
+      });
     });
   });
   $('new-page-btn').addEventListener('click', function() {
-    var name = $('new-page-name').value.trim();
-    if (!name) { $('new-page-name').focus(); return; }
+    var name = $('new-page-label').value.trim();
+    if (!name) { $('new-page-label').focus(); return; }
     api('/api/pages', { method: 'POST', body: { name: name, visibility: $('new-page-vis').value } })
       .then(function() { toast('Page added'); load(); })
       .catch(function(e){ toast(e.message); });
   });
-  $('new-page-name').addEventListener('keydown', function(e) {
+  $('new-page-label').addEventListener('keydown', function(e) {
     if (e.key === 'Enter') $('new-page-btn').click();
   });
   Array.prototype.forEach.call(document.querySelectorAll('input[name="view-mode"]'), function(radio) {
@@ -1660,13 +1688,15 @@ function renderSettings() {
     });
   });
   $('dav-clear').addEventListener('click', function() {
-    if (!confirm('Clear WebDAV settings, including the saved password?')) return;
-    api('/api/webdav', { method: 'DELETE' }).then(function() {
+    confirmDialog('Clear WebDAV settings, including the saved password?', 'Clear').then(function(ok) {
+      if (!ok) return;
+      api('/api/webdav', { method: 'DELETE' }).then(function() {
       $('dav-url').value = ''; $('dav-user').value = ''; $('dav-pass').value = '';
       $('dav-pass').placeholder = ''; $('dav-auto').value = 'off';
       davStatus(null);
-      toast('WebDAV settings cleared');
-    }).catch(function(e){ toast(e.message); });
+        toast('WebDAV settings cleared');
+      }).catch(function(e){ toast(e.message); });
+    });
   });
   $('set-import-btn').addEventListener('click', function(){ $('import-file').click(); });
   $('set-export-json').addEventListener('click', function(){ downloadExport('json'); });
@@ -1772,12 +1802,14 @@ function handleImportFile(file) {
       summary = 'Import ' + htmlGroups.length + ' categories and ' + htmlTotal + ' bookmarks into page "' +
         (currentPage() ? currentPage().name : '') + '"? Same-name categories will be merged.';
     }
-    if (!confirm(summary)) return;
-    api('/api/import', { method: 'POST', body: payload }).then(function(r) {
-      toast('Imported: ' + (r.pages_added ? r.pages_added + ' new pages, ' : '') +
-        r.categories_added + ' new categories, ' + r.bookmarks_added + ' bookmarks');
-      load();
-    }).catch(function(e){ toast(e.message); });
+    return confirmDialog(summary, 'Import').then(function(ok) {
+      if (!ok) return;
+      return api('/api/import', { method: 'POST', body: payload }).then(function(r) {
+        toast('Imported: ' + (r.pages_added ? r.pages_added + ' new pages, ' : '') +
+          r.categories_added + ' new categories, ' + r.bookmarks_added + ' bookmarks');
+        load();
+      });
+    });
   }).catch(function(e){ toast('Import failed: ' + e.message); });
 }
 
