@@ -1296,9 +1296,18 @@ function persistDragOrder() {
   if (!dragCtx || !dragCtx.dirty) return;
   var ctx = dragCtx;
   ctx.dirty = false;
+  if (ctx.timer) { clearTimeout(ctx.timer); ctx.timer = null; }
   var ids = ctx.getList().map(function(x){ return x.id; });
   api('/api/reorder', { method: 'POST', body: { type: ctx.type, ids: ids } })
     .catch(function(err){ toast(err.message); load(); });
+}
+function schedulePersistDragOrder() {
+  // Save during the drag itself (debounced): after dragover re-renders the
+  // list, the dragged element is replaced and drop/dragend may never fire,
+  // so waiting for the end of the drag loses the new order.
+  if (!dragCtx) return;
+  if (dragCtx.timer) clearTimeout(dragCtx.timer);
+  dragCtx.timer = setTimeout(persistDragOrder, 250);
 }
 // Persist on dragend/drop at document level: dragover re-renders the list,
 // which replaces the dragged element, so per-element drop/dragend handlers
@@ -1326,7 +1335,7 @@ function addDrag(el, type, getList, onDone) {
     var from = ids.indexOf(dragId), to = ids.indexOf(Number(el.dataset.id));
     if (from < 0 || to < 0 || from === to) return;
     ids.splice(to, 0, ids.splice(from, 1)[0]);
-    if (dragCtx) dragCtx.dirty = true;
+    if (dragCtx) { dragCtx.dirty = true; schedulePersistDragOrder(); }
     onDone(ids);
   });
 }
