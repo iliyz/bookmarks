@@ -1291,32 +1291,43 @@ function renderMain(animate) {
 function renderAll(animate) { applyTheme(); renderChrome(); renderTabs(); renderSidebar(); renderMain(animate); }
 
 /* ---------- drag & drop reorder ---------- */
-var dragId = null, dragType = null;
+var dragId = null, dragType = null, dragCtx = null;
+function persistDragOrder() {
+  if (!dragCtx || !dragCtx.dirty) return;
+  var ctx = dragCtx;
+  ctx.dirty = false;
+  var ids = ctx.getList().map(function(x){ return x.id; });
+  api('/api/reorder', { method: 'POST', body: { type: ctx.type, ids: ids } })
+    .catch(function(err){ toast(err.message); load(); });
+}
+// Persist on dragend/drop at document level: dragover re-renders the list,
+// which replaces the dragged element, so per-element drop/dragend handlers
+// can be lost and the new order would never reach the server.
+document.addEventListener('drop', function(e) {
+  if (dragCtx) { e.preventDefault(); persistDragOrder(); }
+});
+document.addEventListener('dragend', function() {
+  persistDragOrder();
+  dragId = null; dragType = null; dragCtx = null;
+});
 function addDrag(el, type, getList, onDone) {
   el.addEventListener('dragstart', function(e) {
     dragId = Number(el.dataset.id); dragType = type;
+    dragCtx = { type: type, getList: getList, dirty: false };
     el.classList.add('dragging');
     e.dataTransfer.effectAllowed = 'move';
     try { e.dataTransfer.setData('text/plain', String(dragId)); } catch (err) {}
   });
-  el.addEventListener('dragend', function(){ el.classList.remove('dragging'); });
   el.addEventListener('dragover', function(e) {
     if (dragType !== type || dragId === Number(el.dataset.id)) return;
     e.preventDefault();
     var list = getList();
     var ids = list.map(function(x){ return x.id; });
     var from = ids.indexOf(dragId), to = ids.indexOf(Number(el.dataset.id));
-    if (from < 0 || to < 0) return;
+    if (from < 0 || to < 0 || from === to) return;
     ids.splice(to, 0, ids.splice(from, 1)[0]);
+    if (dragCtx) dragCtx.dirty = true;
     onDone(ids);
-  });
-  el.addEventListener('drop', function(e) {
-    e.preventDefault();
-    if (dragType !== type) return;
-    var ids = getList().map(function(x){ return x.id; });
-    api('/api/reorder', { method: 'POST', body: { type: type, ids: ids } })
-      .catch(function(err){ toast(err.message); load(); });
-    dragId = null; dragType = null;
   });
 }
 function reorderLocal(type, ids) {
