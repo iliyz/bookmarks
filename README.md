@@ -21,6 +21,9 @@ URL) or **Private** (only visible after signing in, filtered server-side).
 - In-site search across title, URL, description and tags
 - Import / export: full JSON backup (with page structure) and Netscape
   browser-bookmark HTML; import accepts both, plus legacy flat JSON
+- WebDAV backup (Settings): manual "Back up now" plus optional daily/weekly
+  automatic backup via a Cron Trigger (daily 03:00 Beijing check), writing
+  timestamped `marks-backup-YYYYMMDD-HHMMSS.json` files that Import can restore
 - Single-password auth: PBKDF2-HMAC-SHA256 (100k iterations) + random salt,
   only the hash is stored; session cookie is HttpOnly / Secure / SameSite=Lax,
   valid 30 days; changing the password signs out other devices

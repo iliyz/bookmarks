@@ -171,6 +171,99 @@ async function nextSort(env, table, where = "", binds = []) {
   return row.n;
 }
 
+// ---------- settings & WebDAV backup ----------
+async function getRawSettings(env) {
+  const rows = await env.DB.prepare("SELECT key, value FROM settings").all();
+  const out = {};
+  for (const r of rows.results) {
+    try {
+      out[r.key] = JSON.parse(r.value);
+    } catch {
+      out[r.key] = r.value;
+    }
+  }
+  return out;
+}
+async function setRawSetting(env, key, value) {
+  await env.DB.prepare(
+    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  )
+    .bind(key, JSON.stringify(value))
+    .run();
+}
+function groupedPagesOf(data) {
+  return data.pages.map((pg) => ({
+    name: pg.name,
+    visibility: pg.visibility,
+    categories: data.categories
+      .filter((c) => c.page_id === pg.id)
+      .map((c) => ({
+        name: c.name,
+        bookmarks: data.bookmarks
+          .filter((b) => b.category_id === c.id)
+          .map((b) => ({ title: b.title, url: b.url, description: b.description, tags: b.tags })),
+      })),
+  }));
+}
+async function exportJsonString(env) {
+  const data = await loadAll(env, true);
+  return JSON.stringify({ exported_at: new Date().toISOString(), pages: groupedPagesOf(data) }, null, 2);
+}
+function backupStamp() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }).formatToParts(new Date());
+  const p = {};
+  for (const x of parts) p[x.type] = x.value;
+  return `${p.year}${p.month}${p.day}-${p.hour}${p.minute}${p.second}`;
+}
+async function webdavBackup(env) {
+  const cfg = await getRawSettings(env);
+  const base = typeof cfg.webdav_url === "string" ? cfg.webdav_url.trim() : "";
+  if (!base) throw new Error("WebDAV URL is not configured");
+  let parsed;
+  try {
+    parsed = new URL(base);
+  } catch {
+    throw new Error("Invalid WebDAV URL");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("WebDAV URL must start with http:// or https://");
+  }
+  const folder = base.endsWith("/") ? base : base + "/";
+  const filename = `marks-backup-${backupStamp()}.json`;
+  const target = folder + filename;
+  const content = await exportJsonString(env);
+  const headers = { "Content-Type": "application/json; charset=utf-8" };
+  const username = typeof cfg.webdav_username === "string" ? cfg.webdav_username : "";
+  const password = typeof cfg.webdav_password === "string" ? cfg.webdav_password : "";
+  if (username || password) {
+    headers["Authorization"] = "Basic " + btoa(unescape(encodeURIComponent(username + ":" + password)));
+  }
+  let res = await fetch(target, { method: "PUT", headers, body: content });
+  if (res.status === 409 || res.status === 404) {
+    // parent folder may not exist yet; create it and retry once
+    await fetch(folder, { method: "MKCOL", headers }).catch(() => null);
+    res = await fetch(target, { method: "PUT", headers, body: content });
+  }
+  if (!res.ok) throw new Error(`WebDAV server returned HTTP ${res.status}`);
+  const now = new Date().toISOString();
+  await setRawSetting(env, "webdav_last_backup", now);
+  await setRawSetting(env, "webdav_last_result", `OK: ${filename}`);
+  return { file: filename, last_backup: now };
+}
+async function webdavBackupRecorded(env) {
+  try {
+    return await webdavBackup(env);
+  } catch (e) {
+    const msg = e && e.message ? e.message : "unknown error";
+    await setRawSetting(env, "webdav_last_result", `Failed: ${msg}`).catch(() => {});
+    throw e;
+  }
+}
+
 // ---------- API ----------
 async function handleApi(env, request, url) {
   const path = url.pathname;
@@ -485,21 +578,61 @@ async function handleApi(env, request, url) {
     return json({ ok: true, pages_added: pageCount, categories_added: catCount, bookmarks_added: bmCount });
   }
 
+  if (path === "/api/webdav" && method === "GET") {
+    const cfg = await getRawSettings(env);
+    return json({
+      url: typeof cfg.webdav_url === "string" ? cfg.webdav_url : "",
+      username: typeof cfg.webdav_username === "string" ? cfg.webdav_username : "",
+      has_password: !!(typeof cfg.webdav_password === "string" && cfg.webdav_password),
+      auto: ["daily", "weekly"].includes(cfg.webdav_auto) ? cfg.webdav_auto : "off",
+      last_backup: cfg.webdav_last_backup || null,
+      last_result: cfg.webdav_last_result || null,
+    });
+  }
+  if (path === "/api/webdav" && method === "PUT") {
+    const urlValue = typeof body.url === "string" ? body.url.trim() : "";
+    if (urlValue) {
+      let parsed;
+      try {
+        parsed = new URL(urlValue);
+      } catch {
+        return err("Invalid WebDAV URL");
+      }
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return err("WebDAV URL must start with http:// or https://");
+      }
+    }
+    const auto = ["off", "daily", "weekly"].includes(body.auto) ? body.auto : "off";
+    await setRawSetting(env, "webdav_url", urlValue);
+    await setRawSetting(env, "webdav_username", typeof body.username === "string" ? body.username.trim() : "");
+    if (typeof body.password === "string" && body.password) {
+      await setRawSetting(env, "webdav_password", body.password);
+    }
+    await setRawSetting(env, "webdav_auto", auto);
+    return json({ ok: true });
+  }
+  if (path === "/api/webdav" && method === "DELETE") {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM settings WHERE key = 'webdav_url'"),
+      env.DB.prepare("DELETE FROM settings WHERE key = 'webdav_username'"),
+      env.DB.prepare("DELETE FROM settings WHERE key = 'webdav_password'"),
+      env.DB.prepare("DELETE FROM settings WHERE key = 'webdav_auto'"),
+    ]);
+    return json({ ok: true });
+  }
+  if (path === "/api/webdav/backup" && method === "POST") {
+    try {
+      const r = await webdavBackupRecorded(env);
+      return json({ ok: true, file: r.file, last_backup: r.last_backup });
+    } catch (e) {
+      return err("Backup failed: " + (e && e.message ? e.message : "unknown error"), 502);
+    }
+  }
+
   if (path === "/api/export" && method === "GET") {
     const data = await loadAll(env, true);
     const format = url.searchParams.get("format") || "json";
-    const groupedPages = data.pages.map((pg) => ({
-      name: pg.name,
-      visibility: pg.visibility,
-      categories: data.categories
-        .filter((c) => c.page_id === pg.id)
-        .map((c) => ({
-          name: c.name,
-          bookmarks: data.bookmarks
-            .filter((b) => b.category_id === c.id)
-            .map((b) => ({ title: b.title, url: b.url, description: b.description, tags: b.tags })),
-        })),
-    }));
+    const groupedPages = groupedPagesOf(data);
     // HTML export is flat: same-name categories across pages are merged.
     const groupedMap = new Map();
     for (const pg of groupedPages) {
@@ -557,6 +690,21 @@ export default {
     return new Response(PAGE_HTML, {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
     });
+  },
+  // Cron trigger (daily 03:00 Beijing): back up to WebDAV when due.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      (async () => {
+        const cfg = await getRawSettings(env);
+        const auto = cfg.webdav_auto;
+        if (auto !== "daily" && auto !== "weekly") return;
+        if (!cfg.webdav_url) return;
+        const last = cfg.webdav_last_backup ? Date.parse(cfg.webdav_last_backup) : 0;
+        const interval = auto === "daily" ? 20 * 3600 * 1000 : 6.5 * 24 * 3600 * 1000;
+        if (Date.now() - last < interval) return;
+        await webdavBackupRecorded(env).catch(() => {});
+      })()
+    );
   },
 };
 
@@ -679,9 +827,12 @@ html[data-theme="dark"] .bm-card:hover{border-color:#2f4a73}
 @keyframes card-in{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
 .bm-card.card-in{animation:card-in .16s ease-out both}
 .grid.leaving .bm-card{transition:transform .12s ease-in,opacity .12s ease-in;transform:scale(.85);opacity:0}
-.bm-icon{width:26px;height:26px;flex:none;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;overflow:hidden}
-.bm-icon img{width:20px;height:20px;object-fit:contain}
+.bm-icon{width:26px;height:26px;flex:none;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;overflow:hidden;position:relative;transition:background .15s}
+.bm-icon img{width:20px;height:20px;object-fit:contain;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .15s}
+.bm-icon span{transition:opacity .15s}
 .bm-icon.has-favicon{background:transparent!important}
+.bm-icon.has-favicon img{opacity:1}
+.bm-icon.has-favicon span{opacity:0}
 .bm-body{flex:1;min-width:0}
 .bm-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bm-tags{display:flex;gap:4px;margin-top:3px;flex-wrap:wrap}
@@ -820,11 +971,27 @@ function colorFor(name) {
   return COLORS[h % COLORS.length];
 }
 function firstChar(name) { return (name || '?').trim().charAt(0) || '?'; }
+var favCache = null;
+function faviconCache() {
+  if (!favCache) {
+    try { favCache = JSON.parse(localStorage.getItem('marks_favicons') || '{}'); } catch (e) { favCache = {}; }
+  }
+  return favCache;
+}
+function setFaviconCache(origin, ok) {
+  var cache = faviconCache();
+  if (cache[origin] === ok) return;
+  cache[origin] = ok;
+  var keys = Object.keys(cache);
+  if (keys.length > 500) delete cache[keys[0]];
+  try { localStorage.setItem('marks_favicons', JSON.stringify(cache)); } catch (e) {}
+}
+function bySort(a, b) { return (a.sort_order - b.sort_order) || (a.id - b.id); }
 function catBookmarks(catId) {
-  return state.bookmarks.filter(function(b){ return b.category_id === catId; });
+  return state.bookmarks.filter(function(b){ return b.category_id === catId; }).sort(bySort);
 }
 function pageCategories() {
-  return state.categories.filter(function(c){ return c.page_id === state.selectedPage; });
+  return state.categories.filter(function(c){ return c.page_id === state.selectedPage; }).sort(bySort);
 }
 function currentPage() {
   return state.pages.filter(function(pg){ return pg.id === state.selectedPage; })[0] || null;
@@ -958,6 +1125,7 @@ function renderSidebar() {
       }
     });
     var dots = el.querySelector('.dots');
+    if (dots) dots.addEventListener('mousedown', function() { el.draggable = false; document.addEventListener('mouseup', function restore(){ el.draggable = state.authenticated; document.removeEventListener('mouseup', restore); }); });
     if (dots) dots.addEventListener('click', function(ev) {
       ev.stopPropagation();
       openMenu(ev.currentTarget, [
@@ -1005,24 +1173,25 @@ function bookmarkCard(b) {
   var origin = '';
   try { origin = new URL(b.url).origin; } catch (e) {}
   var tags = (b.tags || []).map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join('');
+  var favKnown = origin ? faviconCache()[origin] : undefined;
   el.innerHTML =
     '<div class="bm-icon" style="background:' + colorFor(b.title) + '">' +
-      (origin ? '<img src="' + esc(origin) + '/favicon.ico" alt="">' : '') +
+      (origin && favKnown !== 0 ? '<img src="' + esc(origin) + '/favicon.ico" alt="" decoding="async" referrerpolicy="no-referrer">' : '') +
       '<span>' + esc(firstChar(b.title)) + '</span></div>' +
     '<div class="bm-body"><div class="bm-title">' + esc(b.title) + '</div>' +
     (tags ? '<div class="bm-tags">' + tags + '</div>' : '') + '</div>' +
     (state.authenticated ? '<button class="dots" title="More">' + ICONS.more + '</button>' : '');
   var img = el.querySelector('img');
   if (img) {
-    img.addEventListener('error', function() { img.remove(); });
+    img.addEventListener('error', function() { setFaviconCache(origin, 0); img.remove(); });
     img.addEventListener('load', function() {
+      setFaviconCache(origin, 1);
       img.parentNode.classList.add('has-favicon');
-      var span = img.parentNode.querySelector('span');
-      if (span) span.style.display = 'none';
     });
   }
   el.addEventListener('click', function() { window.open(b.url, '_blank', 'noopener'); });
   var dots = el.querySelector('.dots');
+  if (dots) dots.addEventListener('mousedown', function() { el.draggable = false; document.addEventListener('mouseup', function restore(){ el.draggable = state.authenticated; document.removeEventListener('mouseup', restore); }); });
   if (dots) dots.addEventListener('click', function(ev) {
     ev.stopPropagation();
     openMenu(ev.currentTarget, [
@@ -1116,14 +1285,8 @@ function addDrag(el, type, getList, onDone) {
 function reorderLocal(type, ids) {
   var arr = type === 'categories' ? state.categories : state.bookmarks;
   var pos = {};
-  ids.forEach(function(id, i){ pos[id] = i; });
-  arr.sort(function(a, b) {
-    var pa = pos[a.id], pb = pos[b.id];
-    if (pa === undefined && pb === undefined) return 0;
-    if (pa === undefined) return 1;
-    if (pb === undefined) return -1;
-    return pa - pb;
-  });
+  ids.forEach(function(id, i){ pos[id] = i + 1; });
+  arr.forEach(function(x){ if (pos[x.id] !== undefined) x.sort_order = pos[x.id]; });
 }
 
 /* ---------- CRUD ---------- */
@@ -1145,8 +1308,16 @@ function categoryModal(cat) {
       ? api('/api/categories/' + cat.id, { method: 'PUT', body: { name: name } })
       : api('/api/categories', { method: 'POST', body: { name: name, page_id: state.selectedPage } });
     req.then(function(created) {
-      if (!cat && created && created.id) state.selectedCat = created.id;
-      closeModal(); load();
+      closeModal();
+      if (cat) {
+        // rename in place: keep position, no full reload
+        var local = state.categories.filter(function(c){ return c.id === cat.id; })[0];
+        if (local) local.name = name;
+        renderSidebar(); renderMain();
+      } else {
+        if (created && created.id) state.selectedCat = created.id;
+        load();
+      }
     }).catch(function(e){ toast(e.message); });
   };
   input.addEventListener('keydown', function(e){ if (e.key === 'Enter' && input.value.trim()) $('m-ok').click(); });
@@ -1341,6 +1512,21 @@ function renderSettings() {
     '<label><input type="radio" name="view-mode" value="category"' + (s.view_mode === 'category' ? ' checked' : '') + '> Category</label>' +
     '<label><input type="radio" name="view-mode" value="waterfall"' + (s.view_mode === 'waterfall' ? ' checked' : '') + '> Waterfall</label>' +
     '</div></div>' +
+    '<div class="settings-card"><h3>WebDAV backup</h3>' +
+    '<div class="desc">Save a full JSON backup (all pages, including private) to a WebDAV folder, ' +
+    'e.g. https://dav.example.com/remote.php/dav/files/user/marks/ — the folder is created if missing. ' +
+    'Files are named marks-backup-YYYYMMDD-HHMMSS.json and can be restored via Import below. ' +
+    'Automatic backup runs on a daily schedule (03:00 Beijing) and uploads when due. ' +
+    'The password is stored on the server and never shown again; leave it blank to keep the saved one.</div>' +
+    '<div class="field"><label>WebDAV folder URL</label><input id="dav-url" placeholder="https://example.com/dav/marks/" autocomplete="off"></div>' +
+    '<div class="field"><label>Username</label><input id="dav-user" autocomplete="off"></div>' +
+    '<div class="field"><label>Password</label><input type="password" id="dav-pass" autocomplete="new-password" placeholder=""></div>' +
+    '<div class="field"><label>Automatic backup</label><select id="dav-auto">' +
+    '<option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></div>' +
+    '<div class="desc" id="dav-status">Loading…</div>' +
+    '<div class="btn-row"><button class="btn btn-primary" id="dav-save">Save</button>' +
+    '<button class="btn" id="dav-backup">Back up now</button>' +
+    '<button class="btn btn-danger" id="dav-clear">Clear</button></div></div>' +
     '<div class="settings-card"><h3>Import bookmarks</h3>' +
     '<div class="desc">Accepts a browser bookmark HTML file (Chrome / Edge / Firefox export) or a JSON backup from this site. ' +
     'Browser HTML and old-format JSON import into the current page (' + esc(currentPage() ? currentPage().name : '') + '); ' +
@@ -1418,6 +1604,69 @@ function renderSettings() {
         toast('View mode updated');
       }).catch(function(e){ toast(e.message); });
     });
+  });
+  function davStatus(cfg) {
+    var el = $('dav-status');
+    if (!el) return;
+    if (!cfg || !cfg.url) { el.textContent = 'Not configured yet.'; return; }
+    var parts = [];
+    parts.push(cfg.last_backup ? 'Last backup: ' + new Date(cfg.last_backup).toLocaleString() : 'No backup yet.');
+    if (cfg.last_result) parts.push(cfg.last_result);
+    el.textContent = parts.join(' ');
+  }
+  api('/api/webdav').then(function(cfg) {
+    if (!$('dav-url')) return;
+    $('dav-url').value = cfg.url || '';
+    $('dav-user').value = cfg.username || '';
+    $('dav-pass').placeholder = cfg.has_password ? 'Saved (leave blank to keep)' : '';
+    $('dav-auto').value = cfg.auto || 'off';
+    davStatus(cfg);
+  }).catch(function(e){ var el = $('dav-status'); if (el) el.textContent = e.message; });
+  $('dav-save').addEventListener('click', function() {
+    api('/api/webdav', { method: 'PUT', body: {
+      url: $('dav-url').value.trim(),
+      username: $('dav-user').value.trim(),
+      password: $('dav-pass').value,
+      auto: $('dav-auto').value
+    } }).then(function() {
+      $('dav-pass').value = '';
+      toast('WebDAV settings saved');
+      return api('/api/webdav');
+    }).then(function(cfg) {
+      $('dav-pass').placeholder = cfg.has_password ? 'Saved (leave blank to keep)' : '';
+      davStatus(cfg);
+    }).catch(function(e){ toast(e.message); });
+  });
+  $('dav-backup').addEventListener('click', function() {
+    var btn = $('dav-backup');
+    btn.disabled = true; btn.textContent = 'Backing up…';
+    // save first so "Back up now" uses what is on screen
+    api('/api/webdav', { method: 'PUT', body: {
+      url: $('dav-url').value.trim(),
+      username: $('dav-user').value.trim(),
+      password: $('dav-pass').value,
+      auto: $('dav-auto').value
+    } }).then(function() {
+      $('dav-pass').value = '';
+      return api('/api/webdav/backup', { method: 'POST', body: {} });
+    }).then(function(r) {
+      toast('Backup saved: ' + r.file);
+      return api('/api/webdav');
+    }).then(davStatus).catch(function(e) {
+      toast(e.message);
+      api('/api/webdav').then(davStatus).catch(function(){});
+    }).then(function() {
+      btn.disabled = false; btn.textContent = 'Back up now';
+    });
+  });
+  $('dav-clear').addEventListener('click', function() {
+    if (!confirm('Clear WebDAV settings, including the saved password?')) return;
+    api('/api/webdav', { method: 'DELETE' }).then(function() {
+      $('dav-url').value = ''; $('dav-user').value = ''; $('dav-pass').value = '';
+      $('dav-pass').placeholder = ''; $('dav-auto').value = 'off';
+      davStatus(null);
+      toast('WebDAV settings cleared');
+    }).catch(function(e){ toast(e.message); });
   });
   $('set-import-btn').addEventListener('click', function(){ $('import-file').click(); });
   $('set-export-json').addEventListener('click', function(){ downloadExport('json'); });

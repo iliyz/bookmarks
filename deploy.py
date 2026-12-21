@@ -220,6 +220,15 @@ def main():
     )
     must(status, body, "enable workers.dev subdomain")
     print("workers.dev subdomain: enabled")
+
+    # Daily cron trigger (19:00 UTC = 03:00 Beijing) for WebDAV auto-backup.
+    status, body = call(
+        "PUT",
+        f"/accounts/{ACCOUNT_ID}/workers/scripts/{WORKER_NAME}/schedules",
+        [{"cron": "0 19 * * *"}],
+    )
+    must(status, body, "set cron trigger")
+    print("cron trigger: 0 19 * * * (daily 03:00 Beijing)")
     print(f"URL: https://{WORKER_NAME}.iliy.workers.dev")
 
 
