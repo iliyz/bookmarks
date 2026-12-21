@@ -17,7 +17,8 @@ URL) or **Private** (only visible after signing in, filtered server-side).
 - Add / edit / delete / move bookmarks; up to 3 tags per bookmark
   (chip-style "+ Add a tag" editor) plus a description note
 - Drag-and-drop reordering for categories and bookmarks
-- Category view or waterfall view; light / dark theme
+- Per-page view mode (Category or Waterfall, set in Settings → Navigation
+  pages); light / dark theme
 - In-site search across title, URL, description and tags
 - Import / export: full JSON backup (with page structure) and Netscape
   browser-bookmark HTML; import accepts both, plus legacy flat JSON

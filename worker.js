@@ -122,7 +122,7 @@ async function verifyPassword(env, password) {
 // ---------- data ----------
 async function loadAll(env, authenticated) {
   const pagesRows = await env.DB.prepare(
-    "SELECT id, name, visibility, sort_order FROM pages ORDER BY sort_order, id"
+    "SELECT id, name, visibility, view_mode, sort_order FROM pages ORDER BY sort_order, id"
   ).all();
   const pages = authenticated
     ? pagesRows.results
@@ -195,6 +195,7 @@ function groupedPagesOf(data) {
   return data.pages.map((pg) => ({
     name: pg.name,
     visibility: pg.visibility,
+    view_mode: pg.view_mode === "waterfall" ? "waterfall" : "category",
     categories: data.categories
       .filter((c) => c.page_id === pg.id)
       .map((c) => ({
@@ -317,21 +318,24 @@ async function handleApi(env, request, url) {
     if (!name) return err("Page name is required");
     const visibility = body.visibility === undefined ? "public" : body.visibility;
     if (visibility !== "public" && visibility !== "private") return err("Invalid visibility");
+    const viewMode = body.view_mode === undefined ? "category" : body.view_mode;
+    if (viewMode !== "category" && viewMode !== "waterfall") return err("Invalid view mode");
     const sort = await nextSort(env, "pages");
     const r = await env.DB.prepare(
-      "INSERT INTO pages (name, visibility, sort_order, created_at) VALUES (?, ?, ?, ?)"
+      "INSERT INTO pages (name, visibility, view_mode, sort_order, created_at) VALUES (?, ?, ?, ?, ?)"
     )
-      .bind(name, visibility, sort, Date.now())
+      .bind(name, visibility, viewMode, sort, Date.now())
       .run();
-    return json({ id: r.meta.last_row_id, name, visibility, sort_order: sort }, 201);
+    return json({ id: r.meta.last_row_id, name, visibility, view_mode: viewMode, sort_order: sort }, 201);
   }
   const pageMatch = path.match(/^\/api\/pages\/(\d+)$/);
   if (pageMatch && method === "PUT") {
     const id = +pageMatch[1];
-    const existing = await env.DB.prepare("SELECT id, name, visibility FROM pages WHERE id = ?").bind(id).first();
+    const existing = await env.DB.prepare("SELECT id, name, visibility, view_mode FROM pages WHERE id = ?").bind(id).first();
     if (!existing) return err("Page not found", 404);
     let name = existing.name;
     let visibility = existing.visibility;
+    let viewMode = existing.view_mode === "waterfall" ? "waterfall" : "category";
     if ("name" in body) {
       name = cleanName(body.name, 50);
       if (!name) return err("Page name is required");
@@ -340,10 +344,14 @@ async function handleApi(env, request, url) {
       if (body.visibility !== "public" && body.visibility !== "private") return err("Invalid visibility");
       visibility = body.visibility;
     }
-    await env.DB.prepare("UPDATE pages SET name = ?, visibility = ? WHERE id = ?")
-      .bind(name, visibility, id)
+    if ("view_mode" in body) {
+      if (body.view_mode !== "category" && body.view_mode !== "waterfall") return err("Invalid view mode");
+      viewMode = body.view_mode;
+    }
+    await env.DB.prepare("UPDATE pages SET name = ?, visibility = ?, view_mode = ? WHERE id = ?")
+      .bind(name, visibility, viewMode, id)
       .run();
-    return json({ ok: true, id, name, visibility });
+    return json({ ok: true, id, name, visibility, view_mode: viewMode });
   }
   if (pageMatch && method === "DELETE") {
     const id = +pageMatch[1];
@@ -549,11 +557,12 @@ async function handleApi(env, request, url) {
         let pageId = pageByName.get(name);
         if (!pageId) {
           const visibility = pg && pg.visibility === "private" ? "private" : "public";
+          const viewMode = pg && pg.view_mode === "waterfall" ? "waterfall" : "category";
           const sort = await nextSort(env, "pages");
           const r = await env.DB.prepare(
-            "INSERT INTO pages (name, visibility, sort_order, created_at) VALUES (?, ?, ?, ?)"
+            "INSERT INTO pages (name, visibility, view_mode, sort_order, created_at) VALUES (?, ?, ?, ?, ?)"
           )
-            .bind(name, visibility, sort, Date.now())
+            .bind(name, visibility, viewMode, sort, Date.now())
             .run();
           pageId = r.meta.last_row_id;
           pageByName.set(name, pageId);
@@ -993,6 +1002,10 @@ function catBookmarks(catId) {
 function pageCategories() {
   return state.categories.filter(function(c){ return c.page_id === state.selectedPage; }).sort(bySort);
 }
+function pageViewMode() {
+  var pg = currentPage();
+  return pg && pg.view_mode === 'waterfall' ? 'waterfall' : 'category';
+}
 function currentPage() {
   return state.pages.filter(function(pg){ return pg.id === state.selectedPage; })[0] || null;
 }
@@ -1132,7 +1145,7 @@ function renderSidebar() {
       var changed = state.selectedCat !== cat.id;
       state.selectedCat = cat.id;
       renderSidebar();
-      if (state.settings.view_mode === 'waterfall') {
+      if (pageViewMode() === 'waterfall') {
         var panel = $('panel-' + cat.id);
         if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else if (changed) {
@@ -1265,7 +1278,7 @@ function renderMain(animate) {
       (state.authenticated ? ' Add one at the bottom of the left sidebar.' : '') + '</div></div>';
     return;
   }
-  if (state.settings.view_mode === 'waterfall') {
+  if (pageViewMode() === 'waterfall') {
     cats.forEach(function(cat){ main.appendChild(panelFor(cat, animate)); });
   } else {
     var cat = cats.filter(function(c){ return c.id === state.selectedCat; })[0] || cats[0];
@@ -1516,6 +1529,9 @@ function renderSettings() {
     return '<div class="page-row" data-page-id="' + pg.id + '">' +
       '<input class="page-name" autocomplete="off" value="' + esc(pg.name) + '" maxlength="50" title="Page name">' +
       '<span class="page-meta">' + catN + ' categories, ' + bmN + ' bookmarks</span>' +
+      '<select class="page-view" title="View mode for this page">' +
+      '<option value="category"' + (pg.view_mode !== 'waterfall' ? ' selected' : '') + '>Category view</option>' +
+      '<option value="waterfall"' + (pg.view_mode === 'waterfall' ? ' selected' : '') + '>Waterfall view</option></select>' +
       '<label class="vis-toggle"><span class="switch">' +
       '<input type="checkbox" class="page-vis"' + (pg.visibility === 'public' ? ' checked' : '') + '>' +
       '<span class="slider"></span></span>' +
@@ -1527,17 +1543,12 @@ function renderSettings() {
     '<div class="settings-wrap"><h2>Settings</h2>' +
     '<div class="settings-card"><h3>Navigation pages</h3>' +
     '<div class="desc">Each page is a tab in the top bar. Public pages are visible without signing in; ' +
-    'private pages are only visible after signing in. Rename inline; the switch toggles visibility.</div>' +
+    'private pages are only visible after signing in. Rename inline; the switch toggles visibility; ' +
+    'each page has its own view mode (Category: one category at a time; Waterfall: all categories stacked).</div>' +
     pageRows +
     '<div class="page-add"><input id="new-page-label" placeholder="New page" maxlength="50" autocomplete="off">' +
     '<select id="new-page-vis"><option value="public">Public</option><option value="private">Private</option></select>' +
     '<button class="btn btn-primary" id="new-page-btn">Add page</button></div></div>' +
-    '<div class="settings-card"><h3>View mode</h3>' +
-    '<div class="desc">Category: pick a category on the left, see only its bookmarks. Waterfall: all categories stacked; clicking one scrolls to it.</div>' +
-    '<div class="radio-row">' +
-    '<label><input type="radio" name="view-mode" value="category"' + (s.view_mode === 'category' ? ' checked' : '') + '> Category</label>' +
-    '<label><input type="radio" name="view-mode" value="waterfall"' + (s.view_mode === 'waterfall' ? ' checked' : '') + '> Waterfall</label>' +
-    '</div></div>' +
     '<div class="settings-card"><h3>WebDAV backup</h3>' +
     '<div class="desc">Save a full JSON backup (all pages, including private) to a WebDAV folder, ' +
     'e.g. https://dav.example.com/remote.php/dav/files/user/marks/ — the folder is created if missing. ' +
@@ -1598,6 +1609,14 @@ function renderSettings() {
         toast('Page is now ' + visibility);
       }).catch(function(e){ toast(e.message); vis.checked = !vis.checked; });
     });
+    var viewSel = row.querySelector('.page-view');
+    viewSel.addEventListener('change', function() {
+      api('/api/pages/' + pageId, { method: 'PUT', body: { view_mode: viewSel.value } }).then(function() {
+        pg.view_mode = viewSel.value;
+        if (state.selectedPage === pageId) renderMain(true);
+        toast('View mode updated for "' + pg.name + '"');
+      }).catch(function(e){ toast(e.message); viewSel.value = pg.view_mode || 'category'; });
+    });
     row.querySelector('.page-del').addEventListener('click', function() {
       var catIds = {};
       state.categories.forEach(function(c){ if (c.page_id === pageId) catIds[c.id] = true; });
@@ -1623,15 +1642,6 @@ function renderSettings() {
   });
   $('new-page-label').addEventListener('keydown', function(e) {
     if (e.key === 'Enter') $('new-page-btn').click();
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('input[name="view-mode"]'), function(radio) {
-    radio.addEventListener('change', function() {
-      api('/api/settings', { method: 'PUT', body: { view_mode: radio.value } }).then(function() {
-        state.settings.view_mode = radio.value;
-        renderSidebar(); renderMain(true);
-        toast('View mode updated');
-      }).catch(function(e){ toast(e.message); });
-    });
   });
   function davStatus(cfg) {
     var el = $('dav-status');

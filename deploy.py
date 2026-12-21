@@ -37,6 +37,7 @@ SCHEMA = [
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         visibility TEXT NOT NULL DEFAULT 'public',
+        view_mode TEXT NOT NULL DEFAULT 'category',
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL
     )""",
@@ -131,6 +132,13 @@ def main():
     if "page_id" not in cols:
         d1_query(db_id, "ALTER TABLE categories ADD COLUMN page_id INTEGER")
         print("migration: categories.page_id added")
+    page_cols = [r["name"] for r in d1_query(db_id, "PRAGMA table_info(pages)")]
+    if "view_mode" not in page_cols:
+        d1_query(db_id, "ALTER TABLE pages ADD COLUMN view_mode TEXT NOT NULL DEFAULT 'category'")
+        rows = d1_query(db_id, "SELECT value FROM settings WHERE key = 'view_mode'")
+        if rows and "waterfall" in rows[0]["value"]:
+            d1_query(db_id, "UPDATE pages SET view_mode = 'waterfall'")
+        print("migration: pages.view_mode added (per-page view mode)")
     pages = d1_query(db_id, "SELECT id, name, visibility FROM pages ORDER BY sort_order, id")
     if not pages:
         d1_query(

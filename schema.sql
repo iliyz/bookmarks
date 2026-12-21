@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS pages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     visibility TEXT NOT NULL DEFAULT 'public',
+    view_mode TEXT NOT NULL DEFAULT 'category',
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
