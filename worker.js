@@ -741,6 +741,7 @@ html[data-theme="dark"]{
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
 a{color:inherit;text-decoration:none}
 button{font-family:inherit;cursor:pointer}
+input[type="search"]::-webkit-search-cancel-button{display:none}
 input,select,textarea{font-family:inherit;font-size:14px;color:var(--text);background:var(--input-bg);border:1px solid var(--border);border-radius:6px;padding:7px 11px;outline:none}
 input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(22,119,255,.15)}
 .hidden{display:none!important}
@@ -1110,6 +1111,7 @@ function switchPage(pageId) {
   state.view = 'nav';
   $('nav-view').classList.remove('hidden');
   $('settings-view').classList.add('hidden');
+  $('settings-view').innerHTML = '';
   renderTabs();
   renderSidebar();
   var grid = document.querySelector('#main .grid');
@@ -1182,7 +1184,7 @@ function renderSidebar() {
   if (!state.authenticated) return;
   var addRow = document.createElement('div');
   addRow.className = 'cat-add';
-  addRow.innerHTML = '<input id="new-cat-input" placeholder="New category" maxlength="50" autocomplete="off">' +
+  addRow.innerHTML = '<input id="new-cat-input" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="New category" maxlength="50">' +
     '<button id="new-cat-btn" title="Add category">' + ICONS.plus + '</button>';
   sb.appendChild(addRow);
   function createCategory() {
@@ -1328,8 +1330,8 @@ function reorderLocal(type, ids) {
 function categoryModal(cat) {
   openModal(
     '<h3>' + (cat ? 'Edit category' : 'Add category') + '</h3>' +
-    '<div class="field"><label>Category name <span class="req">*</span></label>' +
-    '<input id="f-cat-label" autocomplete="off" value="' + esc(cat ? cat.name : '') + '" maxlength="50"></div>' +
+    '<div class="field"><label>Category <span class="req">*</span></label>' +
+    '<input id="f-cat-label" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="' + esc(cat ? cat.name : '') + '" maxlength="50"></div>' +
     '<div class="modal-foot"><button class="btn" id="m-cancel">Cancel</button>' +
     '<button class="btn btn-primary" id="m-ok">OK</button></div>'
   );
@@ -1381,7 +1383,7 @@ function bookmarkModal(b, presetCatId) {
     '<div class="field"><label>URL <span class="req">*</span></label>' +
     '<input id="f-url" placeholder="example.com" autocomplete="off" value="' + esc(b ? b.url : '') + '"></div>' +
     '<div class="field"><label>Title <span class="req">*</span></label>' +
-    '<input id="f-title" placeholder="Title" autocomplete="off" value="' + esc(b ? b.title : '') + '" maxlength="200"></div>' +
+    '<input id="f-title" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="Title" value="' + esc(b ? b.title : '') + '" maxlength="200"></div>' +
     '<div class="field"><label>Category</label><select id="f-cat">' + options + '</select></div>' +
     '<div class="field"><label>Tags</label><div class="tag-editor" id="f-tags"></div></div>' +
     '<div class="field"><label>Description</label>' +
@@ -1410,6 +1412,9 @@ function bookmarkModal(b, presetCatId) {
       addBtn.addEventListener('click', function() {
         var input = document.createElement('input');
         input.className = 'tag-input';
+        input.type = 'search';
+        input.autocomplete = 'off';
+        input.setAttribute('data-lpignore', 'true');
         input.maxLength = 30;
         box.replaceChild(input, addBtn);
         input.focus();
@@ -1470,7 +1475,7 @@ function searchModal() {
     '<option value="all">All</option><option value="title">Title</option>' +
     '<option value="url">URL</option><option value="description">Description</option>' +
     '<option value="tags">Tags</option></select>' +
-    '<input id="s-q" placeholder="Type to search" autocomplete="off"></div>' +
+    '<input id="s-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="Type to search"></div>' +
     '<div id="s-results"></div>', true
   );
   function run() {
@@ -1514,6 +1519,7 @@ function showView(view) {
   state.view = view;
   $('nav-view').classList.toggle('hidden', view !== 'nav');
   $('settings-view').classList.toggle('hidden', view !== 'settings');
+  if (view !== 'settings') $('settings-view').innerHTML = '';
   renderTabs();
   if (view === 'settings') renderSettings();
   window.scrollTo(0, 0);
@@ -1527,7 +1533,7 @@ function renderSettings() {
     state.categories.forEach(function(c){ if (c.page_id === pg.id) catIds[c.id] = true; });
     var bmN = state.bookmarks.filter(function(b){ return catIds[b.category_id]; }).length;
     return '<div class="page-row" data-page-id="' + pg.id + '">' +
-      '<input class="page-name" autocomplete="off" value="' + esc(pg.name) + '" maxlength="50" title="Page name">' +
+      '<input class="page-name" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="' + esc(pg.name) + '" maxlength="50" title="Page name">' +
       '<span class="page-meta">' + catN + ' categories, ' + bmN + ' bookmarks</span>' +
       '<select class="page-view" title="View mode for this page">' +
       '<option value="category"' + (pg.view_mode !== 'waterfall' ? ' selected' : '') + '>Category view</option>' +
@@ -1546,7 +1552,7 @@ function renderSettings() {
     'private pages are only visible after signing in. Rename inline; the switch toggles visibility; ' +
     'each page has its own view mode (Category: one category at a time; Waterfall: all categories stacked).</div>' +
     pageRows +
-    '<div class="page-add"><input id="new-page-label" placeholder="New page" maxlength="50" autocomplete="off">' +
+    '<div class="page-add"><input id="new-page-label" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="New page" maxlength="50">' +
     '<select id="new-page-vis"><option value="public">Public</option><option value="private">Private</option></select>' +
     '<button class="btn btn-primary" id="new-page-btn">Add page</button></div></div>' +
     '<div class="settings-card"><h3>WebDAV backup</h3>' +
@@ -1883,6 +1889,7 @@ function load() {
     if (state.view === 'settings' && !state.authenticated) state.view = 'nav';
     $('nav-view').classList.toggle('hidden', state.view !== 'nav');
     $('settings-view').classList.toggle('hidden', state.view !== 'settings');
+    if (state.view !== 'settings') $('settings-view').innerHTML = '';
     renderAll(true);
     if (state.view === 'settings') renderSettings();
   }).catch(function(e){ toast(e.message); });
