@@ -726,7 +726,7 @@ const PAGE_HTML = `<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>​</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2227%22%20r%3D%2225%22%20fill%3D%22%23d81e06%22%2F%3E%3Ccircle%20cx%3D%2227%22%20cy%3D%2270%22%20r%3D%2225%22%20fill%3D%22%23f4ea2a%22%2F%3E%3Ccircle%20cx%3D%2273%22%20cy%3D%2270%22%20r%3D%2225%22%20fill%3D%22%231296db%22%2F%3E%3C%2Fsvg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2227%22%20r%3D%2225%22%20fill%3D%22%23d81e06%22%2F%3E%3Ccircle%20cx%3D%2227%22%20cy%3D%2270%22%20r%3D%2225%22%20fill%3D%22%23f4ea2a%22%2F%3E%3Ccircle%20cx%3D%2273%22%20cy%3D%2270%22%20r%3D%2225%22%20fill%3D%22%231677ff%22%2F%3E%3C%2Fsvg%3E">
 <script>try{var t=localStorage.getItem('marks_theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 <style>
 :root{
@@ -788,13 +788,21 @@ html[data-theme="dark"] .switch input:checked + .slider{background:var(--primary
 .icon-btn{width:34px;height:34px;border:none;background:transparent;border-radius:6px;font-size:17px;color:var(--text);display:inline-flex;align-items:center;justify-content:center}
 .icon-btn:hover{background:var(--hover)}
 .icon-btn svg{width:19px;height:19px}
-.dot-btn{width:34px;height:50px;border:none;background:transparent;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.dot-btn{width:25px;height:50px;border:none;background:transparent;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .dot-btn .dot{width:17px;height:17px;border-radius:50%;display:block;transition:transform .15s}
 .dot-btn:hover .dot{transform:scale(1.15)}
-.dot-red{background:#d81e06}.dot-yellow{background:#f4ea2a}.dot-blue{background:#1296db}
+.dot-red{background:#d81e06}.dot-yellow{background:#f4ea2a}.dot-blue{background:#1677ff}
 html[data-theme="dark"] .dot-red{background:#06b6d8}
 html[data-theme="dark"] .dot-yellow{background:#2a34f4}
-html[data-theme="dark"] .dot-blue{background:#db6a12}
+html[data-theme="dark"] .dot-blue{background:#e98800}
+.dot-btn:hover .dot-red{background:#06b6d8}
+.dot-btn:hover .dot-yellow{background:#2a34f4}
+.dot-btn:hover .dot-blue{background:#e98800}
+html[data-theme="dark"] .dot-btn:hover .dot-red{background:#d81e06}
+html[data-theme="dark"] .dot-btn:hover .dot-yellow{background:#f4ea2a}
+html[data-theme="dark"] .dot-btn:hover .dot-blue{background:#1677ff}
+body.settings-open .dot-red{background:#06b6d8}
+html[data-theme="dark"] body.settings-open .dot-red{background:#d81e06}
 .logo{margin-left:14px}
 .logo{gap:2px}
 .logo{display:flex;align-items:center;gap:7px}
@@ -1127,6 +1135,7 @@ function switchPage(pageId) {
   $('nav-view').classList.remove('hidden');
   $('settings-view').classList.add('hidden');
   $('settings-view').innerHTML = '';
+  document.body.classList.remove('settings-open');
   renderTabs();
   renderSidebar();
   var grid = document.querySelector('#main .grid');
@@ -1554,6 +1563,7 @@ function showView(view) {
   state.view = view;
   $('nav-view').classList.toggle('hidden', view !== 'nav');
   $('settings-view').classList.toggle('hidden', view !== 'settings');
+  document.body.classList.toggle('settings-open', view === 'settings');
   if (view !== 'settings') $('settings-view').innerHTML = '';
   renderTabs();
   if (view === 'settings') renderSettings();
