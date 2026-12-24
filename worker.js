@@ -10,6 +10,7 @@ const COOKIE_NAME = "marks_session";
 const DEFAULT_SETTINGS = {
   theme: "light",
   view_mode: "category", // category | waterfall
+  hide_right_icons: false,
 };
 
 // ---------- small helpers ----------
@@ -486,6 +487,7 @@ async function handleApi(env, request, url) {
     const allowed = {
       theme: (v) => v === "light" || v === "dark",
       view_mode: (v) => v === "category" || v === "waterfall",
+      hide_right_icons: (v) => v === true || v === false,
     };
     const stmts = [];
     for (const [key, check] of Object.entries(allowed)) {
@@ -723,8 +725,8 @@ const PAGE_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bookmarks</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%231677ff%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z%22/%3E%3C/svg%3E">
+<title>●●●</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2032%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%2213%22%20fill%3D%22%23d81e06%22%2F%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2216%22%20r%3D%2213%22%20fill%3D%22%23f4ea2a%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2216%22%20r%3D%2213%22%20fill%3D%22%231296db%22%2F%3E%3C%2Fsvg%3E">
 <script>try{var t=localStorage.getItem('marks_theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 <style>
 :root{
@@ -786,6 +788,15 @@ html[data-theme="dark"] .switch input:checked + .slider{background:var(--primary
 .icon-btn{width:34px;height:34px;border:none;background:transparent;border-radius:6px;font-size:17px;color:var(--text);display:inline-flex;align-items:center;justify-content:center}
 .icon-btn:hover{background:var(--hover)}
 .icon-btn svg{width:19px;height:19px}
+.dot-btn{width:34px;height:50px;border:none;background:transparent;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.dot-btn .dot{width:17px;height:17px;border-radius:50%;display:block;transition:transform .15s}
+.dot-btn:hover .dot{transform:scale(1.15)}
+.dot-red{background:#d81e06}.dot-yellow{background:#f4ea2a}.dot-blue{background:#1296db}
+html[data-theme="dark"] .dot-red{background:#06b6d8}
+html[data-theme="dark"] .dot-yellow{background:#2a34f4}
+html[data-theme="dark"] .dot-blue{background:#db6a12}
+.logo .dot{width:15px;height:15px;border-radius:50%;display:inline-block}
+.logo{gap:6px}
 .logo{display:flex;align-items:center;gap:7px}
 .logo svg{width:20px;height:20px;color:var(--primary)}
 .topbar .tab{gap:6px}
@@ -905,12 +916,15 @@ html[data-theme="dark"] .bm-card:hover{border-color:#2f4a73}
 
 <div id="app-view">
   <div class="topbar">
-    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> Bookmarks</div>
+    <div class="logo" title="Bookmarks"><span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-blue"></span></div>
     <div class="tabs" id="tabs"></div>
     <div class="spacer"></div>
     <button class="icon-btn" id="site-search-btn" title="Search your bookmarks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
     <button class="icon-btn" id="theme-btn" title="Toggle dark / light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
     <button class="icon-btn hidden" id="settings-btn" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button class="dot-btn" id="dot-settings" title="Settings" aria-label="Settings"><span class="dot dot-red"></span></button>
+    <button class="dot-btn" id="dot-theme" title="Toggle dark / light" aria-label="Toggle dark / light"><span class="dot dot-yellow"></span></button>
+    <button class="dot-btn" id="dot-search" title="Search your bookmarks" aria-label="Search"><span class="dot dot-blue"></span></button>
     <button class="icon-btn" id="auth-btn" title="Sign in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
   </div>
 
@@ -1089,7 +1103,11 @@ function renderChrome() {
   var btn = $('auth-btn');
   btn.innerHTML = state.authenticated ? ICONS.logout : ICONS.login;
   btn.title = state.authenticated ? 'Sign out' : 'Sign in';
-  $('settings-btn').classList.toggle('hidden', !state.authenticated);
+  $('settings-btn').classList.toggle('hidden', !state.authenticated || !!state.settings.hide_right_icons);
+  var hideIcons = !!state.settings.hide_right_icons;
+  $('site-search-btn').classList.toggle('hidden', hideIcons);
+  $('theme-btn').classList.toggle('hidden', hideIcons);
+  btn.classList.toggle('hidden', hideIcons);
 }
 function renderTabs() {
   var box = $('tabs');
@@ -1575,6 +1593,14 @@ function renderSettings() {
     '<div class="page-add"><input id="new-page-label" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="New page" maxlength="50">' +
     '<select id="new-page-vis"><option value="public">Public</option><option value="private">Private</option></select>' +
     '<button class="btn btn-primary" id="new-page-btn">Add page</button></div></div>' +
+    '<div class="settings-card"><h3>Top bar</h3>' +
+    '<div class="page-row"><span class="page-name">Hide topbar right icons</span>' +
+    '<label class="vis-toggle"><span class="switch">' +
+    '<input type="checkbox" id="hide-right-icons"' + (s.hide_right_icons ? ' checked' : '') + '>' +
+    '<span class="slider"></span></span>' +
+    '<span class="vis-label">' + (s.hide_right_icons ? 'Hidden' : 'Shown') + '</span></label></div>' +
+    '<div class="desc">Hides the search / theme / settings / sign-in icons on the right of the top bar. ' +
+    'The three dots stay: red = settings, yellow = dark / light, blue = search.</div></div>' +
     '<div class="settings-card"><h3>WebDAV backup</h3>' +
     '<div class="desc">Save a full JSON backup (all pages, including private) to a WebDAV folder, ' +
     'e.g. https://dav.example.com/remote.php/dav/files/user/marks/ — the folder is created if missing. ' +
@@ -1607,6 +1633,15 @@ function renderSettings() {
     '<div class="field"><label>Confirm new password</label><input type="password" id="pw-new2" autocomplete="new-password"></div>' +
     '<div class="btn-row"><button class="btn btn-primary" id="set-pw-btn">Change password</button></div></div>' +
     '</div>';
+  var hideToggle = $('hide-right-icons');
+  if (hideToggle) hideToggle.addEventListener('change', function() {
+    state.settings.hide_right_icons = hideToggle.checked;
+    renderChrome();
+    var label = hideToggle.closest('.vis-toggle').querySelector('.vis-label');
+    if (label) label.textContent = hideToggle.checked ? 'Hidden' : 'Shown';
+    api('/api/settings', { method: 'PUT', body: { hide_right_icons: hideToggle.checked } })
+      .catch(function(e){ toast(e.message); });
+  });
   Array.prototype.forEach.call(document.querySelectorAll('.page-row'), function(row) {
     var pageId = Number(row.dataset.pageId);
     var pg = state.pages.filter(function(x){ return x.id === pageId; })[0];
@@ -1932,6 +1967,12 @@ $('theme-btn').addEventListener('click', function() {
 });
 $('site-search-btn').addEventListener('click', searchModal);
 $('settings-btn').addEventListener('click', function(){ showView(state.view === 'settings' ? 'nav' : 'settings'); });
+$('dot-settings').addEventListener('click', function(){
+  if (!state.authenticated) { loginModal(); return; }
+  showView(state.view === 'settings' ? 'nav' : 'settings');
+});
+$('dot-theme').addEventListener('click', function(){ $('theme-btn').click(); });
+$('dot-search').addEventListener('click', searchModal);
 $('import-file').addEventListener('change', function() {
   if (this.files[0]) handleImportFile(this.files[0]);
   this.value = '';
