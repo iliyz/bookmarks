@@ -795,8 +795,8 @@ html[data-theme="dark"] .switch input:checked + .slider{background:var(--primary
 html[data-theme="dark"] .dot-red{background:#06b6d8}
 html[data-theme="dark"] .dot-yellow{background:#2a34f4}
 html[data-theme="dark"] .dot-blue{background:#db6a12}
-.logo .dot{width:15px;height:15px;border-radius:50%;display:inline-block}
-.logo{gap:6px}
+.logo{margin-left:14px}
+.logo{gap:2px}
 .logo{display:flex;align-items:center;gap:7px}
 .logo svg{width:20px;height:20px;color:var(--primary)}
 .topbar .tab{gap:6px}
@@ -916,15 +916,12 @@ html[data-theme="dark"] .bm-card:hover{border-color:#2f4a73}
 
 <div id="app-view">
   <div class="topbar">
-    <div class="logo" title="Bookmarks"><span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-blue"></span></div>
+    <div class="logo"><button class="dot-btn" id="dot-settings" title="Settings" aria-label="Settings"><span class="dot dot-red"></span></button><button class="dot-btn" id="dot-theme" title="Toggle dark / light" aria-label="Toggle dark / light"><span class="dot dot-yellow"></span></button><button class="dot-btn" id="dot-search" title="Search your bookmarks" aria-label="Search"><span class="dot dot-blue"></span></button></div>
     <div class="tabs" id="tabs"></div>
     <div class="spacer"></div>
     <button class="icon-btn" id="site-search-btn" title="Search your bookmarks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
     <button class="icon-btn" id="theme-btn" title="Toggle dark / light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
     <button class="icon-btn hidden" id="settings-btn" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-    <button class="dot-btn" id="dot-settings" title="Settings" aria-label="Settings"><span class="dot dot-red"></span></button>
-    <button class="dot-btn" id="dot-theme" title="Toggle dark / light" aria-label="Toggle dark / light"><span class="dot dot-yellow"></span></button>
-    <button class="dot-btn" id="dot-search" title="Search your bookmarks" aria-label="Search"><span class="dot dot-blue"></span></button>
     <button class="icon-btn" id="auth-btn" title="Sign in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
   </div>
 
@@ -1600,7 +1597,7 @@ function renderSettings() {
     '<span class="slider"></span></span>' +
     '<span class="vis-label">' + (s.hide_right_icons ? 'Hidden' : 'Shown') + '</span></label></div>' +
     '<div class="desc">Hides the search / theme / settings / sign-in icons on the right of the top bar. ' +
-    'The three dots stay: red = settings, yellow = dark / light, blue = search.</div></div>' +
+    'The three dots on the left stay: red = settings, yellow = dark / light, blue = search.</div></div>' +
     '<div class="settings-card"><h3>WebDAV backup</h3>' +
     '<div class="desc">Save a full JSON backup (all pages, including private) to a WebDAV folder, ' +
     'e.g. https://dav.example.com/remote.php/dav/files/user/marks/ — the folder is created if missing. ' +
