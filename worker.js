@@ -726,7 +726,7 @@ const PAGE_HTML = `<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>​</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2090%2030%22%3E%3Ccircle%20cx%3D%2215%22%20cy%3D%2215%22%20r%3D%2215%22%20fill%3D%22%23d81e06%22%2F%3E%3Ccircle%20cx%3D%2245%22%20cy%3D%2215%22%20r%3D%2215%22%20fill%3D%22%23f4ea2a%22%2F%3E%3Ccircle%20cx%3D%2275%22%20cy%3D%2215%22%20r%3D%2215%22%20fill%3D%22%231296db%22%2F%3E%3C%2Fsvg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2227%22%20r%3D%2225%22%20fill%3D%22%23d81e06%22%2F%3E%3Ccircle%20cx%3D%2227%22%20cy%3D%2270%22%20r%3D%2225%22%20fill%3D%22%23f4ea2a%22%2F%3E%3Ccircle%20cx%3D%2273%22%20cy%3D%2270%22%20r%3D%2225%22%20fill%3D%22%231296db%22%2F%3E%3C%2Fsvg%3E">
 <script>try{var t=localStorage.getItem('marks_theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 <style>
 :root{
