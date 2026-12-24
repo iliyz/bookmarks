@@ -725,7 +725,7 @@ const PAGE_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title> </title>
+<title>​</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2032%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%2213%22%20fill%3D%22%23d81e06%22%2F%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2216%22%20r%3D%2213%22%20fill%3D%22%23f4ea2a%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2216%22%20r%3D%2213%22%20fill%3D%22%231296db%22%2F%3E%3C%2Fsvg%3E">
 <script>try{var t=localStorage.getItem('marks_theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 <style>
