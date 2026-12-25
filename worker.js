@@ -149,6 +149,7 @@ async function loadAll(env, authenticated) {
   }
   return {
     authenticated: !!authenticated,
+    needs_setup: await needsSetup(env),
     pages,
     categories,
     bookmarks: marks.results
@@ -266,13 +267,49 @@ async function webdavBackupRecorded(env) {
   }
 }
 
+// ---------- first-run setup (one-click deploy) ----------
+let dbReady = false;
+async function ensureDb(env) {
+  if (dbReady) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, visibility TEXT NOT NULL DEFAULT 'public', view_mode TEXT NOT NULL DEFAULT 'category', sort_order INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, page_id INTEGER, sort_order INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER NOT NULL REFERENCES categories(id), title TEXT NOT NULL, url TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS auth (id INTEGER PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, salt TEXT NOT NULL)"),
+  ]);
+  dbReady = true;
+}
+async function needsSetup(env) {
+  const row = await env.DB.prepare("SELECT id FROM auth WHERE id = 1").first();
+  return !row;
+}
+
 // ---------- API ----------
 async function handleApi(env, request, url) {
+  await ensureDb(env);
   const path = url.pathname;
   const method = request.method;
   const body = method === "GET" || method === "DELETE" ? {} : await request.json().catch(() => ({}));
 
   if (path === "/api/login" && method === "POST") {
+    if (await needsSetup(env)) {
+      const pw = body.password;
+      if (typeof pw !== "string" || pw.length < 8) return err("Set a password of at least 8 characters", 400);
+      const salt = randomHex(16);
+      const hash = await pbkdf2Hex(pw, salt);
+      await env.DB.prepare("INSERT INTO auth (id, password_hash, salt) VALUES (1, ?, ?)").bind(hash, salt).run();
+      const pageCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM pages").first();
+      if (!pageCount.n) {
+        const pg = await env.DB.prepare(
+          "INSERT INTO pages (name, visibility, view_mode, sort_order, created_at) VALUES ('Navigation', 'public', 'category', 1, ?)"
+        ).bind(Date.now()).run();
+        await env.DB.prepare(
+          "INSERT INTO categories (name, page_id, sort_order, created_at) VALUES ('Common', ?, 1, ?)"
+        ).bind(pg.meta.last_row_id, Date.now()).run();
+      }
+    }
     const ok = await verifyPassword(env, body.password);
     if (!ok) {
       await sleep(1000);
@@ -1892,13 +1929,15 @@ function handleImportFile(file) {
 
 /* ---------- wiring ---------- */
 function loginModal() {
+  var setup = !!state.needsSetup;
   openModal(
-    '<h3>Sign in</h3>' +
+    '<h3>' + (setup ? 'Set password' : 'Sign in') + '</h3>' +
+    (setup ? '<div class="desc">First run: choose the password for editing this site (at least 8 characters).</div>' : '') +
     '<div class="field"><label>Password</label>' +
     '<input type="password" id="login-password" placeholder="Password" autocomplete="current-password"></div>' +
     '<div class="login-err" id="login-err"></div>' +
     '<div class="modal-foot"><button class="btn" id="m-cancel">Cancel</button>' +
-    '<button class="btn btn-primary" id="login-btn">Sign in</button></div>'
+    '<button class="btn btn-primary" id="login-btn">' + (setup ? 'Set password' : 'Sign in') + '</button></div>'
   );
   function submit() {
     var btn = $('login-btn');
@@ -1931,6 +1970,7 @@ function load() {
     return res.json();
   }).then(function(data) {
     state.authenticated = !!data.authenticated;
+    state.needsSetup = !!data.needs_setup;
     state.pages = data.pages || [];
     state.categories = data.categories;
     state.bookmarks = data.bookmarks;

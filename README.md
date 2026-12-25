@@ -1,115 +1,37 @@
 # Bookmarks
 
+单人书签 / 导航站，跑在 Cloudflare Workers + D1 上。无构建步骤、无第三方依赖，一个 `worker.js` 同时提供页面和 API。
 
-A single-user bookmark / navigation site that runs entirely on Cloudflare
-(Workers + D1). No build step, no third-party dependencies: one `worker.js`
-serves the page and the API from the same origin.
+**在线演示**：https://links.iliy.net/（公开只读，编辑需登录，演示站不提供密码）
 
-Content is **public to read, login to edit**. Bookmarks are organized into
-pages (top tabs); each page is either **Public** (visible to anyone with the
-URL) or **Private** (only visible after signing in, filtered server-side).
+![界面截图（内容已隐藏）](screenshot.png)
 
-## Features
+## 一键部署
 
-- Pages (tabs) with per-page Public / Private visibility, managed in Settings:
-  rename, toggle visibility, add, delete (the last page cannot be deleted)
-- Categories in a left sidebar; add one from the input at the sidebar bottom
-- Bookmark cards with first-letter color tiles and site favicon fallback
-- Add / edit / delete / move bookmarks; up to 3 tags per bookmark
-  (chip-style "+ Add a tag" editor) plus a description note
-- Drag-and-drop reordering for categories and bookmarks
-- Per-page view mode (Category or Waterfall, set in Settings → Navigation
-  pages); light / dark theme
-- In-site search across title, URL, description and tags
-- Import / export: full JSON backup (with page structure) and Netscape
-  browser-bookmark HTML; import accepts both, plus legacy flat JSON
-- WebDAV backup (Settings): manual "Back up now" plus optional daily/weekly
-  automatic backup via a Cron Trigger (daily 03:00 Beijing check), writing
-  timestamped `marks-backup-YYYYMMDD-HHMMSS.json` files that Import can restore
-- Single-password auth: PBKDF2-HMAC-SHA256 (100k iterations) + random salt,
-  only the hash is stored; session cookie is HttpOnly / Secure / SameSite=Lax,
-  valid 30 days; changing the password signs out other devices
-- English UI, line-style SVG icons, mobile-friendly layout
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/iliyz/bookmarks)
 
-## Architecture
+点按钮按提示授权即可：自动创建 Worker 和 D1 数据库。部署完成后打开站点，点右上角登录图标，首次会让你设置编辑密码（至少 8 位），然后就能添加书签了。想绑自己的域名，在 Cloudflare 控制台 Workers → marks → Settings → Domains & Routes 里添加。
 
-- `worker.js` — the whole app: embedded HTML/CSS/JS frontend + JSON API.
-  `GET /api/bootstrap` is public and returns only public pages and their
-  categories/bookmarks when signed out; every write endpoint, import, export,
-  settings update and password change requires a session.
-- Cloudflare D1 database (binding name `DB`) with tables `pages`,
-  `categories` (with `page_id`), `bookmarks`, `settings`, `sessions`, `auth`.
-  See `schema.sql`.
-- `deploy.py` — the owner's idempotent deployment script (creates/reuses the
-  D1 database, applies schema and migrations, seeds the default public page
-  "Navigation", generates the initial password only if none exists, uploads
-  the Worker, enables the workers.dev subdomain). It talks to the Cloudflare
-  API through a locally registered credential helper, so it is specific to
-  the owner's setup; use the Wrangler route below for a fresh deployment.
+## 功能
 
-## Deploy (Wrangler)
+- 多分页（顶部标签），每页可设 Public / Private，Private 页未登录完全不可见（服务端过滤）
+- 左侧分类栏，书签卡片（首字母色块 + 网站 favicon），每页可选分类视图或瀑布流
+- 书签增删改、移动分类、拖拽排序，最多 3 个标签 + 描述
+- 站内搜索（标题 / URL / 描述 / 标签），亮 / 暗主题
+- 导入 / 导出：完整 JSON（含分页结构）和浏览器书签 HTML，导入自动合并同名分类
+- WebDAV 备份：手动备份 + 每日 / 每周自动备份（Cron 每天北京时间 03:00 检查），备份文件可通过导入恢复
+- 单密码登录：PBKDF2 哈希存储，会话 Cookie 30 天，改密码会踢掉其他设备
+- 顶栏左上角红 / 黄 / 蓝三圆是隐藏入口：红 = 设置，黄 = 亮暗切换，蓝 = 搜索；设置里可隐藏顶栏右侧常规图标，只留三圆
 
-Prerequisites: a Cloudflare account and
-[Wrangler](https://developers.cloudflare.com/workers/wrangler/) installed and
-logged in (`wrangler login`).
+## 手动部署（可选）
 
-1. Create the D1 database:
+装好 [Wrangler](https://developers.cloudflare.com/workers/wrangler/) 并 `wrangler login` 后：
 
-   ```bash
-   wrangler d1 create marks-db
-   ```
+```bash
+wrangler d1 create marks-db   # 把输出的 database_id 填进 wrangler.toml
+wrangler deploy
+```
 
-2. Copy `wrangler.toml.example` to `wrangler.toml` and fill in the
-   `database_id` printed by the previous step.
+首次访问时按提示设置密码即可，数据表会自动创建。更新就是改完 `worker.js` 再 `wrangler deploy`，不会重置密码和数据。
 
-3. Create the tables and seed the default page, one category, and the login
-   password hash (replace `YOUR_PASSWORD`):
-
-   ```bash
-   wrangler d1 execute marks-db --remote --file schema.sql
-
-   python3 - <<'EOF'
-   import hashlib, secrets
-   password = "YOUR_PASSWORD"
-   salt = secrets.token_bytes(16)
-   digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 100000)
-   print(f"INSERT INTO auth (id, password_hash, salt) VALUES (1, '{digest.hex()}', '{salt.hex()}');")
-   EOF
-   ```
-
-   Run the printed `INSERT` plus the seed rows:
-
-   ```bash
-   wrangler d1 execute marks-db --remote --command \
-     "INSERT INTO pages (name, visibility, sort_order, created_at) VALUES ('Navigation', 'public', 1, 0);"
-   wrangler d1 execute marks-db --remote --command \
-     "INSERT INTO categories (name, page_id, sort_order, created_at) VALUES ('Common', 1, 1, 0);"
-   wrangler d1 execute marks-db --remote --command "<the INSERT INTO auth ... printed above>"
-   ```
-
-4. Deploy the Worker:
-
-   ```bash
-   wrangler deploy
-   ```
-
-   The site is then live at `https://marks.<your-subdomain>.workers.dev`.
-   To use your own domain, add a custom domain / route for the Worker in the
-   Cloudflare dashboard (Workers → marks → Settings → Domains & Routes).
-
-5. Open the site, sign in with the password from step 3 (top-right icon),
-   and change it under Settings → Change password.
-
-## Updating
-
-Edit `worker.js`, then redeploy (`wrangler deploy`, or
-`CLOUDFLARE_ACCOUNT_ID=<account-id> python3 deploy.py` in the owner's
-setup). Redeploying never resets the password or data.
-Schema changes are additive; `deploy.py` applies migrations idempotently.
-
-## Backup / removal
-
-Export a full JSON backup from Settings → Export before deleting anything.
-To remove the site entirely, delete the Worker and the D1 database in the
-Cloudflare dashboard.
-
+删除前先在设置里导出 JSON 备份；彻底移除只需在 Cloudflare 控制台删掉 Worker 和 D1 数据库。
