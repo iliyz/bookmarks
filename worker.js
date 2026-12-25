@@ -1606,8 +1606,7 @@ function renderSettings() {
     '<input type="checkbox" id="hide-right-icons"' + (s.hide_right_icons ? ' checked' : '') + '>' +
     '<span class="slider"></span></span>' +
     '<span class="vis-label">' + (s.hide_right_icons ? 'Hidden' : 'Shown') + '</span></label></div>' +
-    '<div class="desc">Hides the search / theme / settings / sign-in icons on the right of the top bar. ' +
-    'The three dots on the left stay: red = settings, yellow = dark / light, blue = search.</div></div>' +
+    '</div>' +
     '<div class="settings-card"><h3>WebDAV backup</h3>' +
     '<div class="desc">Save a full JSON backup (all pages, including private) to a WebDAV folder, ' +
     'e.g. https://dav.example.com/remote.php/dav/files/user/marks/ — the folder is created if missing. ' +
