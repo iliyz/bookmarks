@@ -1,5 +1,7 @@
 # Bookmarks
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
 A single-user bookmark / navigation site that runs entirely on Cloudflare
 (Workers + D1). No build step, no third-party dependencies: one `worker.js`
 serves the page and the API from the same origin.
@@ -111,3 +113,9 @@ Schema changes are additive; `deploy.py` applies migrations idempotently.
 Export a full JSON backup from Settings → Export before deleting anything.
 To remove the site entirely, delete the Worker and the D1 database in the
 Cloudflare dashboard.
+
+## License
+
+Licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE)
+(`LicenseRef-MITNC-1.1`), a source-available license: MIT-style rights for
+everyone except Excluded Parties as defined in the license text.
